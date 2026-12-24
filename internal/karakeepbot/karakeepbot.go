@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"slices"
@@ -38,6 +39,7 @@ type KarakeepBot struct {
 	threads        []int
 	waitInterval   time.Duration
 	tagTimeout     time.Duration
+	transport      http.RoundTripper // Used to resolve short links, nil for the default
 }
 
 // New creates a new KarakeepBot instance, initializing the Karakeep and Telegram
@@ -210,6 +212,12 @@ func (kb KarakeepBot) isThreadIdAllowed(threadId int) bool {
 // Karakeep overwrite the date, title and note of the existing bookmark.
 func (kb *KarakeepBot) saveBookmark(ctx context.Context, b BookmarkType) (bookmark *KarakeepBookmark, created bool, err error) {
 	if link, ok := b.(*LinkBookmark); ok {
+		if resolved, err := resolveShortLink(ctx, kb.transport, link.URL); err != nil {
+			kb.logger.Warn("Failed to resolve short link, saving it as is", "url", link.URL, "error", err)
+		} else {
+			link.URL = resolved
+		}
+
 		existing, err := kb.karakeep.FindBookmarkByURL(ctx, link.URL)
 		if err != nil {
 			kb.logger.Warn("Failed to check if the link was already saved", "error", err)

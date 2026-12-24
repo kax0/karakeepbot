@@ -73,6 +73,7 @@ func TestHandlerRepliesToLinks(t *testing.T) {
 
 	tests := []struct {
 		name          string
+		message       string
 		checkStatus   int
 		checkResponse string
 		createStatus  int
@@ -80,20 +81,24 @@ func TestHandlerRepliesToLinks(t *testing.T) {
 		wantText      string
 	}{
 		{
-			"new link", http.StatusOK, `{"bookmarkId":null}`, http.StatusCreated,
+			"new link", link, http.StatusOK, `{"bookmarkId":null}`, http.StatusCreated,
 			[]string{"check", "create", "tag", "get new"}, link + "\n\n#fresh",
 		},
 		{
-			"duplicate is left untouched", http.StatusOK, `{"bookmarkId":"old"}`, http.StatusOK,
+			"duplicate is left untouched", link, http.StatusOK, `{"bookmarkId":"old"}`, http.StatusOK,
 			[]string{"check", "get old"}, link + "\n\n#golang",
 		},
 		{
-			"duplicate only detected on creation", http.StatusOK, `{"bookmarkId":null}`, http.StatusOK,
+			"duplicate only detected on creation", link, http.StatusOK, `{"bookmarkId":null}`, http.StatusOK,
 			[]string{"check", "create"}, link + "\n\n#golang",
 		},
 		{
-			"failed check still saves the link", http.StatusNotFound, `{}`, http.StatusCreated,
+			"failed check still saves the link", link, http.StatusNotFound, `{}`, http.StatusCreated,
 			[]string{"check", "create", "tag", "get new"}, link + "\n\n#fresh",
+		},
+		{
+			"short link to a duplicate", "https://t.co/abc", http.StatusOK, `{"bookmarkId":"old"}`, http.StatusOK,
+			[]string{"check", "get old"}, "https://t.co/abc\n\n#golang",
 		},
 	}
 
@@ -149,12 +154,13 @@ func TestHandlerRepliesToLinks(t *testing.T) {
 				t.Fatal(err)
 			}
 			kb := KarakeepBot{
-				karakeep: &Karakeep{ClientWithResponses: client},
-				telegram: &Telegram{Bot: bot},
-				logger:   logging.New(&config.LoggingConfig{Level: "error"}),
+				karakeep:  &Karakeep{ClientWithResponses: client},
+				telegram:  &Telegram{Bot: bot},
+				logger:    logging.New(&config.LoggingConfig{Level: "error"}),
+				transport: redirects{"https://t.co/abc": link},
 			}
 
-			kb.handler(context.Background(), nil, &TelegramUpdate{Message: &models.Message{ID: 1, From: &models.User{}, Text: link}})
+			kb.handler(context.Background(), nil, &TelegramUpdate{Message: &models.Message{ID: 1, From: &models.User{}, Text: test.message}})
 
 			if !slices.Equal(calls, test.wantCalls) {
 				t.Errorf("Expected Karakeep calls %q, but got %q", test.wantCalls, calls)
