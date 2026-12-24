@@ -209,6 +209,12 @@ func (kb *KarakeepBot) waitForTagCompletion(ctx context.Context, bookmark *Karak
 		if err != nil {
 			return nil, err
 		}
+		// Karakeep clears the status when tagging will not run, e.g. after a
+		// failed crawl.
+		if bookmark.TaggingStatus == nil {
+			kb.logger.Warn("Bookmark was not tagged by Karakeep, proceeding anyway", bookmark.Attrs()...)
+			return bookmark, nil
+		}
 		if *bookmark.TaggingStatus == karakeep.BookmarkTaggingStatusSuccess {
 			return bookmark, nil
 		}

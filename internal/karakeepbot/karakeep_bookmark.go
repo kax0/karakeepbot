@@ -11,10 +11,14 @@ type KarakeepBookmark karakeep.Bookmark
 
 // Attrs returns a slice of logging attributes for the bookmark.
 func (kb KarakeepBookmark) Attrs() []any {
+	taggingStatus := "none"
+	if kb.TaggingStatus != nil {
+		taggingStatus = string(*kb.TaggingStatus)
+	}
 	return []any{
 		"scope", "karakeep",
 		"bookmark_id", kb.Id,
-		"tagging_status", *kb.TaggingStatus,
+		"tagging_status", taggingStatus,
 	}
 }
 

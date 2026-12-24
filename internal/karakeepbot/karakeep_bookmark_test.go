@@ -28,3 +28,10 @@ func TestSanitizeTag(t *testing.T) {
 		}
 	}
 }
+
+func TestAttrsWithoutTaggingStatus(t *testing.T) {
+	attrs := KarakeepBookmark{Id: "abc"}.Attrs()
+	if got := attrs[len(attrs)-1]; got != "none" {
+		t.Errorf("Expected tagging status %q, but got %q", "none", got)
+	}
+}
