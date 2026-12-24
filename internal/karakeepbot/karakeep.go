@@ -51,28 +51,67 @@ func createKarakeep(logger *logging.Logger, config *config.KarakeepConfig) *Kara
 	return &Karakeep{ClientWithResponses: karakeepClient}
 }
 
-// CreateBookmark creates a new bookmark in Karakeep.
-func (k Karakeep) CreateBookmark(ctx context.Context, b BookmarkType) (*KarakeepBookmark, error) {
+// FindBookmarkByURL returns the link bookmark already saved for the given URL,
+// or nil if there is none.
+func (k Karakeep) FindBookmarkByURL(ctx context.Context, link string) (*KarakeepBookmark, error) {
+	// The API client does not cover /bookmarks/check-url yet, but it shares the
+	// path shape of /bookmarks/{bookmarkId}.
+	response, err := k.GetBookmarksBookmarkId(ctx, "check-url", nil, func(_ context.Context, req *http.Request) error {
+		req.URL.RawQuery = url.Values{"url": {link}}.Encode()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("received HTTP status: %s", response.Status)
+	}
+
+	var result struct {
+		BookmarkID string `json:"bookmarkId"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+	if result.BookmarkID == "" {
+		return nil, nil
+	}
+
+	return k.RetrieveBookmarkById(ctx, result.BookmarkID)
+}
+
+// CreateBookmark creates a new bookmark in Karakeep. If the link was already
+// saved, it returns the existing bookmark and created is false.
+func (k Karakeep) CreateBookmark(ctx context.Context, b BookmarkType) (bookmark *KarakeepBookmark, created bool, err error) {
 	// Parse the JSON body of the request
 	body, err := ToJSONReader(b)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	// Create bookmark
 	response, err := k.PostBookmarksWithBodyWithResponse(ctx, "application/json", body)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	// Check if the bookmark was created successfully
-	if response.StatusCode() != http.StatusCreated {
-		return nil, fmt.Errorf("received HTTP status: %s", response.Status())
+	switch response.StatusCode() {
+	case http.StatusCreated:
+		bookmark := KarakeepBookmark(*response.JSON201)
+		return &bookmark, true, nil
+	case http.StatusOK:
+		// Karakeep replies with 200 instead of 201 when the link already exists
+		var existing karakeep.Bookmark
+		if err := json.Unmarshal(response.Body, &existing); err != nil {
+			return nil, false, fmt.Errorf("failed to parse existing bookmark: %w", err)
+		}
+		bookmark := KarakeepBookmark(existing)
+		return &bookmark, false, nil
+	default:
+		return nil, false, fmt.Errorf("received HTTP status: %s", response.Status())
 	}
-
-	// Return bookmark
-	bookmark := KarakeepBookmark(*response.JSON201)
-	return &bookmark, nil
 }
 
 // RetrieveBookmarkById retrieves a bookmark by its ID.

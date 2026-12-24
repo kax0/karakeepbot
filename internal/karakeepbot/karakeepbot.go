@@ -120,26 +120,30 @@ func (kb KarakeepBot) handler(ctx context.Context, _ *Bot, update *TelegramUpdat
 		return
 	}
 
-	// Create the bookmark
-	kb.logger.Debug(fmt.Sprintf("Creating bookmark of type %s", b))
-	bookmark, err := kb.karakeep.CreateBookmark(ctx, b)
+	// Save the bookmark, unless the link was already saved
+	bookmark, created, err := kb.saveBookmark(ctx, b)
 	if err != nil {
 		kb.logger.Error("Failed to create bookmark", "error", err)
 		return
 	}
-	kb.logger.Info("Created bookmark", bookmark.Attrs()...)
 
-	// Enrich bookmark with Telegram origin metadata
-	kb.logger.Debug("Enriching bookmark with Telegram origin metadata", bookmark.Attrs()...)
-	kb.enrichBookmark(ctx, msg, bookmark)
+	if created {
+		kb.logger.Info("Created bookmark", bookmark.Attrs()...)
 
-	// Wait until bookmark tags are updated (with a timeout to avoid hanging on
-	// uncrawlable URLs)
-	kb.logger.Debug("Waiting for bookmark tags to be updated", bookmark.Attrs()...)
-	bookmark, err = kb.waitForTagCompletion(ctx, bookmark)
-	if err != nil {
-		kb.logger.Error("Failed to wait for bookmark tagging", "error", err)
-		return
+		// Enrich bookmark with Telegram origin metadata
+		kb.logger.Debug("Enriching bookmark with Telegram origin metadata", bookmark.Attrs()...)
+		kb.enrichBookmark(ctx, msg, bookmark)
+
+		// Wait until bookmark tags are updated (with a timeout to avoid hanging
+		// on uncrawlable URLs)
+		kb.logger.Debug("Waiting for bookmark tags to be updated", bookmark.Attrs()...)
+		bookmark, err = kb.waitForTagCompletion(ctx, bookmark)
+		if err != nil {
+			kb.logger.Error("Failed to wait for bookmark tagging", "error", err)
+			return
+		}
+	} else {
+		kb.logger.Info("Bookmark already exists", bookmark.Attrs()...)
 	}
 
 	// Get hashtags
@@ -197,6 +201,23 @@ func (kb KarakeepBot) isChatIdAllowed(chatId int64) bool {
 // isThreadIdAllowed checks if the thread ID is allowed to receive messages.
 func (kb KarakeepBot) isThreadIdAllowed(threadId int) bool {
 	return len(kb.threads) == 0 || slices.Contains(kb.threads, threadId)
+}
+
+// saveBookmark creates the bookmark, or returns the existing one if the link was
+// already saved. Links are looked up first because creating a duplicate makes
+// Karakeep overwrite the date, title and note of the existing bookmark.
+func (kb *KarakeepBot) saveBookmark(ctx context.Context, b BookmarkType) (bookmark *KarakeepBookmark, created bool, err error) {
+	if link, ok := b.(*LinkBookmark); ok {
+		existing, err := kb.karakeep.FindBookmarkByURL(ctx, link.URL)
+		if err != nil {
+			kb.logger.Warn("Failed to check if the link was already saved", "error", err)
+		} else if existing != nil {
+			return existing, false, nil
+		}
+	}
+
+	kb.logger.Debug(fmt.Sprintf("Creating bookmark of type %s", b))
+	return kb.karakeep.CreateBookmark(ctx, b)
 }
 
 // waitForTagCompletion polls the bookmark tagging status until it succeeds,
