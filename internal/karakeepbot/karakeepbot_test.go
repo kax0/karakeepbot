@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Madh93/go-karakeep"
 	"github.com/Madh93/karakeepbot/internal/config"
@@ -19,13 +20,13 @@ func TestWaitForTagCompletion(t *testing.T) {
 		name          string
 		taggingStatus string
 		wantErr       bool
-		wantRequests  int
+		wantPolling   bool
 	}{
-		{"success", `"success"`, false, 1},
-		{"failure", `"failure"`, true, 1},
-		{"pending until timeout", `"pending"`, false, maxTagRetries},
+		{"success", `"success"`, false, false},
+		{"failure", `"failure"`, true, false},
+		{"pending until timeout", `"pending"`, false, true},
 		// Karakeep clears the status when crawling fails, as tagging never runs.
-		{"null", `null`, false, 1},
+		{"null", `null`, false, false},
 	}
 
 	for _, test := range tests {
@@ -43,16 +44,18 @@ func TestWaitForTagCompletion(t *testing.T) {
 				t.Fatal(err)
 			}
 			kb := &KarakeepBot{
-				karakeep: &Karakeep{ClientWithResponses: client},
-				logger:   logging.New(&config.LoggingConfig{Level: "error"}),
+				karakeep:     &Karakeep{ClientWithResponses: client},
+				logger:       logging.New(&config.LoggingConfig{Level: "error"}),
+				waitInterval: time.Millisecond,
+				tagTimeout:   50 * time.Millisecond,
 			}
 
 			bookmark, err := kb.waitForTagCompletion(context.Background(), &KarakeepBookmark{Id: "abc"})
 			if (err != nil) != test.wantErr {
 				t.Fatalf("Expected error: %v, but got %v", test.wantErr, err)
 			}
-			if requests != test.wantRequests {
-				t.Errorf("Expected %d requests, but got %d", test.wantRequests, requests)
+			if polled := requests > 1; polled != test.wantPolling {
+				t.Errorf("Expected polling: %v, but got %d requests", test.wantPolling, requests)
 			}
 			if !test.wantErr && bookmark.Hashtags() != "#telegram" {
 				t.Errorf("Expected the existing hashtags, but got %q", bookmark.Hashtags())

@@ -79,7 +79,7 @@ var DefaultConfig = Config{
 	},
 	Karakeep: KarakeepConfig{
 		URL:      "http://localhost:3000",
-		Interval: 5, // In seconds
+		Interval: 1, // In seconds
 	},
 	Logging: LoggingConfig{
 		Level:   "info",
