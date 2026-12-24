@@ -217,6 +217,7 @@ func (kb *KarakeepBot) saveBookmark(ctx context.Context, b BookmarkType) (bookma
 		} else {
 			link.URL = resolved
 		}
+		link.URL = removeTrackingParams(link.URL)
 
 		existing, err := kb.karakeep.FindBookmarkByURL(ctx, link.URL)
 		if err != nil {

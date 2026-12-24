@@ -97,7 +97,7 @@ func TestHandlerRepliesToLinks(t *testing.T) {
 			[]string{"check", "create", "tag", "get new"}, link + "\n\n#fresh",
 		},
 		{
-			"short link to a duplicate", "https://t.co/abc", http.StatusOK, `{"bookmarkId":"old"}`, http.StatusOK,
+			"short link with tracking to a duplicate", "https://t.co/abc", http.StatusOK, `{"bookmarkId":"old"}`, http.StatusOK,
 			[]string{"check", "get old"}, "https://t.co/abc\n\n#golang",
 		},
 	}
@@ -157,7 +157,7 @@ func TestHandlerRepliesToLinks(t *testing.T) {
 				karakeep:  &Karakeep{ClientWithResponses: client},
 				telegram:  &Telegram{Bot: bot},
 				logger:    logging.New(&config.LoggingConfig{Level: "error"}),
-				transport: redirects{"https://t.co/abc": link},
+				transport: redirects{"https://t.co/abc": link + "?utm_source=x"},
 			}
 
 			kb.handler(context.Background(), nil, &TelegramUpdate{Message: &models.Message{ID: 1, From: &models.User{}, Text: test.message}})
